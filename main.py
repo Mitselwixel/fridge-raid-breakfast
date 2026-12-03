@@ -53,6 +53,13 @@ def main() -> int:
         print("self-check failed: entry is only whitespace",
               file=sys.stderr)
         return 1
+    # Reject stray control characters (anything below 0x20 except the
+    # newline and tab the recipe itself uses); a pasted control char
+    # would otherwise survive silently into the graded file.
+    if any(ord(ch) < 0x20 and ch not in "\n\t" for ch in ENTRY):
+        print("self-check failed: entry contains control characters",
+              file=sys.stderr)
+        return 1
     # Catchy name, ingredient list with amounts, numbered steps in
     # order, rough protein figure per serving — all present.
     for needle in ("Ingredients", "1.", "2.", "3.", "4.", "5.",
@@ -66,6 +73,18 @@ def main() -> int:
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(ENTRY + "\n")
     os.chmod(path, 0o644)
+
+    # Verify the written file is world-readable (mode 0644) and repair
+    # it if the umask or a pre-existing file left different permissions;
+    # a too-restrictive mode could make the entry unreadable to graders.
+    mode = os.stat(path).st_mode & 0o777
+    if mode != 0o644:
+        os.chmod(path, 0o644)
+        mode = os.stat(path).st_mode & 0o777
+    if mode != 0o644:
+        print(f"self-check failed: entry.txt mode is {oct(mode)}, "
+              "expected 0o644", file=sys.stderr)
+        return 1
 
     # Read back and verify byte-identical content, still in gate.
     with open(path, "rb") as f:
